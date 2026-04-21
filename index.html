@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>目录管理</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+        .catalog-row { transition: background-color 0.15s ease; }
+        .catalog-row:hover { background-color: #f9fafb; }
+        .catalog-row.expanded { background-color: #eff6ff; }
+        .screen-row { background-color: #f8fafc; }
+        .screen-row:hover { background-color: #f1f5f9; }
+        .expand-icon { transition: transform 0.2s ease; }
+        .expand-icon.expanded { transform: rotate(90deg); }
+        .tag { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 500; }
+        .tag-blue { background-color: #dbeafe; color: #1e40af; }
+        .tag-green { background-color: #dcfce7; color: #166534; }
+        .tag-purple { background-color: #f3e8ff; color: #7c3aed; }
+        .tag-gray { background-color: #f3f4f6; color: #6b7280; }
+        .nested-table { border-left: 3px solid #3b82f6; }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen flex flex-col">
+    <!-- 顶部导航 -->
+    <header class="bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between sticky top-0 z-30">
+        <div class="flex items-center gap-3">
+            <i class="fas fa-folder-tree text-blue-600 text-xl"></i>
+            <h1 class="text-xl font-semibold text-gray-800">目录管理</h1>
+        </div>
+        <div class="flex items-center gap-3">
+            <button class="px-4 py-2 text-sm text-gray-600 hover:text-gray-800 transition-colors">
+                <i class="fas fa-question-circle mr-1"></i>帮助
+            </button>
+            <div class="w-8 h-8 rounded-full bg-blue-600 text-white flex items-center justify-center text-sm font-medium">
+                A
+            </div>
+        </div>
+    </header>
+
+    <!-- 面包屑导航 -->
+    <div class="bg-white border-b border-gray-200 px-6 py-3">
+        <nav class="flex items-center text-sm">
+            <span class="text-gray-500 hover:text-gray-700 cursor-pointer flex items-center gap-1">
+                <i class="fas fa-home text-xs"></i>
+                首页
+            </span>
+            <i class="fas fa-chevron-right text-gray-400 mx-2 text-xs"></i>
+            <span class="text-gray-500 hover:text-gray-700 cursor-pointer">内容管理</span>
+            <i class="fas fa-chevron-right text-gray-400 mx-2 text-xs"></i>
+            <span class="text-gray-800 font-medium">目录管理</span>
+        </nav>
+    </div>
+
+    <!-- 主体内容 -->
+    <main class="flex-1 p-6">
+        <!-- 工具栏 -->
+        <div class="bg-white rounded-t-xl border border-gray-200 border-b-0 px-6 py-4 flex items-center justify-between">
+            <div class="flex items-center gap-4">
+                <div class="relative">
+                    <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm"></i>
+                    <input type="text" id="searchInput"
+                           placeholder="搜索目录名称或ID..." 
+                           class="w-72 pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                           oninput="filterCatalogs()">
+                </div>
+                <select id="sortSelect" class="px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500" onchange="sortCatalogs()">
+                    <option value="newest">最新创建</option>
+                    <option value="name">名称排序</option>
+                    <option value="screens">屏幕数量</option>
+                </select>
+            </div>
+            <div class="flex items-center gap-2">
+                <button onclick="expandAll()" class="px-3 py-2 text-sm text-gray-600 hover:text-gray-800 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors">
+                    <i class="fas fa-expand-alt mr-1"></i>展开全部
+                </button>
+                <button onclick="collapseAll()" class="px-3 py-2 text-sm text-gray-600 hover:text-gray-800 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors">
+                    <i class="fas fa-compress-alt mr-1"></i>收起全部
+                </button>
+                <button onclick="addCatalog()" class="px-4 py-2 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 transition-colors flex items-center gap-2">
+                    <i class="fas fa-plus"></i>
+                    新建目录
+                </button>
+            </div>
+        </div>
+
+        <!-- 目录表格 -->
+        <div class="bg-white rounded-b-xl shadow-sm border border-gray-200 overflow-hidden">
+            <table class="w-full">
+                <thead class="bg-gray-50 border-b border-gray-200">
+                    <tr>
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-12"></th>
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-16">优先级</th>
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">目录 ID</th>
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">目录名称</th>
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">万象标签</th>
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">乾坤圈标签</th>
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-20">屏幕数</th>
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider w-20">状态</th>
+                        <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">更新时间</th>
+                        <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider w-28">操作</th>
+                    </tr>
+                </thead>
+                <tbody id="catalogTableBody">
+                    <!-- 目录行将通过JS动态生成 -->
+                </tbody>
+            </table>
+
+            <!-- 无数据状态 -->
+            <div id="noData" class="hidden py-16 text-center">
+                <div class="w-20 h-20 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <i class="fas fa-inbox text-gray-400 text-3xl"></i>
+                </div>
+                <p class="text-gray-500 mb-2">暂无目录数据</p>
+                <button onclick="addCatalog()" class="text-blue-600 text-sm hover:underline">创建第一个目录</button>
+            </div>
+        </div>
+
+        <!-- 分页 -->
+        <div class="mt-4 flex items-center justify-between">
+            <div class="text-sm text-gray-500">
+                共 <span id="totalCount" class="font-medium text-gray-700">0</span> 条记录
+            </div>
+            <div class="flex items-center gap-2">
+                <button class="px-3 py-1.5 text-sm text-gray-500 border border-gray-300 rounded hover:bg-gray-50 disabled:opacity-50" disabled>
+                    上一页
+                </button>
+                <span class="px-3 py-1.5 text-sm bg-blue-600 text-white rounded">1</span>
+                <button class="px-3 py-1.5 text-sm text-gray-500 border border-gray-300 rounded hover:bg-gray-50 disabled:opacity-50" disabled>
+                    下一页
+                </button>
+            </div>
+        </div>
+    </main>
+
+    <!-- 添加/编辑目录弹窗 -->
+    <div id="catalogModal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div class="bg-white rounded-lg shadow-xl w-[500px]">
+            <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
+                <h3 class="text-lg font-semibold text-gray-800" id="catalogModalTitle">新建目录</h3>
+                <button onclick="closeCatalogModal()" class="text-gray-400 hover:text-gray-600">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="p-6">
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">目录名称 <span class="text-red-500">*</span></label>
+                    <input type="text" id="modalCatalogName" 
+                           placeholder="请输入目录名称" 
+                           class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">目录优先级</label>
+                    <input type="number" id="modalCatalogPriority" 
+                           placeholder="请输入优先级数字，如：1、2、3" 
+                           class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">万象标签</label>
+                    <input type="text" id="modalCatalogWanxiang" 
+                           placeholder="请输入万象标签" 
+                           class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">乾坤圈标签</label>
+                    <input type="text" id="modalCatalogQiankun" 
+                           placeholder="请输入乾坤圈标签" 
+                           class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                </div>
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">目录 ID</label>
+                    <input type="text" id="modalCatalogId" 
+                           disabled
+                           class="w-full px-3 py-2 bg-gray-100 border border-gray-200 rounded-lg text-gray-500">
+                </div>
+            </div>
+            <div class="px-6 py-4 border-t border-gray-200 flex items-center justify-end gap-3">
+                <button onclick="closeCatalogModal()" class="px-4 py-2 text-gray-600 hover:text-gray-800">取消</button>
+                <button onclick="saveCatalogFromModal()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+                    确认保存
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 添加屏幕弹窗 - 步骤1：选择屏幕 -->
+    <div id="addScreenModalStep1" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div class="bg-white rounded-lg shadow-xl w-[600px] max-h-[80vh] flex flex-col">
+            <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
+                <div>
+                    <h3 class="text-lg font-semibold text-gray-800">添加屏幕</h3>
+                    <p class="text-sm text-gray-500 mt-1">步骤 1/2：选择要添加的屏幕</p>
+                </div>
+                <button onclick="closeAddScreenModal()" class="text-gray-400 hover:text-gray-600">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="p-6 flex-1 overflow-auto">
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">搜索屏幕</label>
+                    <div class="relative">
+                        <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
+                        <input type="text" id="screenSearch" 
+                               placeholder="输入屏幕ID或名称搜索..." 
+                               class="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                               oninput="filterScreens()">
+                    </div>
+                </div>
+                <div class="border border-gray-200 rounded-lg overflow-hidden">
+                    <table class="w-full">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th class="px-4 py-2 text-left text-xs font-medium text-gray-500 w-10">
+                                    <input type="checkbox" id="selectAll" onchange="toggleSelectAll()">
+                                </th>
+                                <th class="px-4 py-2 text-left text-xs font-medium text-gray-500">屏幕ID</th>
+                                <th class="px-4 py-2 text-left text-xs font-medium text-gray-500">屏幕名称</th>
+                            </tr>
+                        </thead>
+                        <tbody id="availableScreens">
+                            <!-- 可选屏幕列表 -->
+                        </tbody>
+                    </table>
+                </div>
+                <div class="mt-3 text-sm text-gray-500">
+                    已选择 <span id="selectedCount" class="font-medium text-blue-600">0</span> 个屏幕
+                </div>
+            </div>
+            <div class="px-6 py-4 border-t border-gray-200 flex items-center justify-end gap-3">
+                <button onclick="closeAddScreenModal()" class="px-4 py-2 text-gray-600 hover:text-gray-800">取消</button>
+                <button onclick="goToStep2()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+                    下一步 <i class="fas fa-chevron-right ml-1"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 添加屏幕弹窗 - 步骤2：填写字段 -->
+    <div id="addScreenModalStep2" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div class="bg-white rounded-lg shadow-xl w-[800px] max-h-[80vh] flex flex-col">
+            <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
+                <div>
+                    <h3 class="text-lg font-semibold text-gray-800">添加屏幕</h3>
+                    <p class="text-sm text-gray-500 mt-1">步骤 2/2：填写屏幕信息</p>
+                </div>
+                <button onclick="closeAddScreenModal()" class="text-gray-400 hover:text-gray-600">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <div class="p-6 flex-1 overflow-auto">
+                <div class="border border-gray-200 rounded-lg overflow-hidden">
+                    <table class="w-full">
+                        <thead class="bg-gray-50">
+                            <tr>
+                                <th class="px-3 py-2 text-left text-xs font-medium text-gray-500">屏幕ID</th>
+                                <th class="px-3 py-2 text-left text-xs font-medium text-gray-500">屏幕名称</th>
+                                <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 w-20">顺序</th>
+                                <th class="px-3 py-2 text-left text-xs font-medium text-gray-500">万象标签</th>
+                                <th class="px-3 py-2 text-left text-xs font-medium text-gray-500">乾坤圈标签</th>
+                                <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 w-24">多出1</th>
+                            </tr>
+                        </thead>
+                        <tbody id="screenFieldsBody">
+                            <!-- 动态生成字段输入行 -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="px-6 py-4 border-t border-gray-200 flex items-center justify-between">
+                <button onclick="backToStep1()" class="px-4 py-2 text-gray-600 hover:text-gray-800">
+                    <i class="fas fa-chevron-left mr-1"></i> 上一步
+                </button>
+                <div class="flex items-center gap-3">
+                    <button onclick="closeAddScreenModal()" class="px-4 py-2 text-gray-600 hover:text-gray-800">取消</button>
+                    <button onclick="confirmAddScreens()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+                        确认添加
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 模拟数据
+        let catalogs = [
+            { id: 'CAT001', name: '首页目录', priority: 1, catalogWanxiangTag: '首页-核心', catalogQiankunTag: '核心目录', createTime: '2024-01-15 10:30', updateTime: '2024-01-20 14:20', screens: [
+                { screenId: 'SCR001', screenName: '首页Banner', wanxiangTag: '首页-顶部', qiankunTag: 'Banner区', extra1: 100, order: 1, status: 'active' },
+                { screenId: 'SCR002', screenName: '推荐位', wanxiangTag: '首页-中部', qiankunTag: '推荐区', extra1: 200, order: 2, status: 'active' },
+                { screenId: 'SCR003', screenName: '新品区', wanxiangTag: '首页-底部', qiankunTag: '新品区', extra1: 300, order: 3, status: 'draft' },
+                { screenId: 'SCR010', screenName: '限时抢购', wanxiangTag: '首页-侧边', qiankunTag: '抢购区', extra1: 400, order: 4, status: 'active' }
+            ]},
+            { id: 'CAT002', name: '产品展示', priority: 2, catalogWanxiangTag: '产品-核心', catalogQiankunTag: '商品目录', createTime: '2024-01-16 09:15', updateTime: '2024-01-18 16:45', screens: [
+                { screenId: 'SCR004', screenName: '产品列表', wanxiangTag: '产品-列表', qiankunTag: '商品区', extra1: 150, order: 1, status: 'active' },
+                { screenId: 'SCR005', screenName: '详情页', wanxiangTag: '产品-详情', qiankunTag: '详情区', extra1: 250, order: 2, status: 'active' },
+                { screenId: 'SCR011', screenName: '对比页', wanxiangTag: '产品-对比', qiankunTag: '对比区', extra1: 350, order: 3, status: 'draft' },
+                { screenId: 'SCR012', screenName: '评价页', wanxiangTag: '产品-评价', qiankunTag: '评价区', extra1: 450, order: 4, status: 'active' }
+            ]},
+            { id: 'CAT003', name: '用户中心', priority: 3, catalogWanxiangTag: '用户-核心', catalogQiankunTag: '用户目录', createTime: '2024-01-17 11:00', updateTime: '2024-01-19 10:30', screens: [] },
+            { id: 'CAT004', name: '订单管理', priority: 2, catalogWanxiangTag: '订单-核心', catalogQiankunTag: '订单目录', createTime: '2024-01-18 14:20', updateTime: '2024-01-20 09:00', screens: [
+                { screenId: 'SCR006', screenName: '订单列表', wanxiangTag: '订单-列表', qiankunTag: '订单区', extra1: 120, order: 1, status: 'active' },
+                { screenId: 'SCR013', screenName: '待付款', wanxiangTag: '订单-待付', qiankunTag: '待付区', extra1: 220, order: 2, status: 'active' },
+                { screenId: 'SCR014', screenName: '待发货', wanxiangTag: '订单-待发', qiankunTag: '待发区', extra1: 320, order: 3, status: 'draft' },
+                { screenId: 'SCR015', screenName: '已完成', wanxiangTag: '订单-完成', qiankunTag: '完成区', extra1: 420, order: 4, status: 'active' }
+            ]},
+            { id: 'CAT005', name: '营销中心', priority: 1, catalogWanxiangTag: '营销-核心', catalogQiankunTag: '营销目录', createTime: '2024-01-19 16:30', updateTime: '2024-01-21 11:20', screens: [
+                { screenId: 'SCR007', screenName: '优惠券', wanxiangTag: '营销-优惠券', qiankunTag: '券区', extra1: 180, order: 1, status: 'active' },
+                { screenId: 'SCR008', screenName: '活动页', wanxiangTag: '营销-活动', qiankunTag: '活动区', extra1: 280, order: 2, status: 'draft' },
+                { screenId: 'SCR009', screenName: '积分商城', wanxiangTag: '营销-积分', qiankunTag: '积分区', extra1: 380, order: 3, status: 'active' },
+                { screenId: 'SCR016', screenName: '秒杀专区', wanxiangTag: '营销-秒杀', qiankunTag: '秒杀区', extra1: 480, order: 4, status: 'active' }
+            ]}
+        ];
+
+        // 所有可用屏幕（模拟）
+        const allScreens = [
+            { screenId: 'SCR001', name: '首页Banner' },
+            { screenId: 'SCR002', name: '推荐位' },
+            { screenId: 'SCR003', name: '新品区' },
+            { screenId: 'SCR004', name: '产品列表' },
+            { screenId: 'SCR005', name: '详情页' },
+            { screenId: 'SCR006', name: '订单列表' },
+            { screenId: 'SCR007', name: '优惠券' },
+            { screenId: 'SCR008', name: '活动页' },
+            { screenId: 'SCR009', name: '积分商城' },
+            { screenId: 'SCR010', name: '数据看板' },
+            { screenId: 'SCR011', name: '用户列表' },
+            { screenId: 'SCR012', name: '权限管理' }
+        ];
+
+        let expandedCatalogs = new Set();
+        let currentCatalogId = null;
+        let selectedScreens = new Set();
+        let editingCatalogId = null;
+
+        // 初始化
+        function init() {
+            // 按优先级倒序排序（优先级大的在前面）
+            catalogs.sort((a, b) => (b.priority || 99) - (a.priority || 99));
+            renderCatalogTable();
+            updateTotalCount();
+        }
+
+        // 渲染目录表格
+        function renderCatalogTable() {
+            const tbody = document.getElementById('catalogTableBody');
+            const noData = document.getElementById('noData');
+            
+            if (catalogs.length === 0) {
+                tbody.innerHTML = '';
+                noData.classList.remove('hidden');
+                return;
+            }
+            
+            noData.classList.add('hidden');
+            
+            let html = '';
+            catalogs.forEach(cat => {
+                const isExpanded = expandedCatalogs.has(cat.id);
+                const hasScreens = cat.screens.length > 0;
+                
+                // 目录主行
+                html += `
+                    <tr class="catalog-row border-b border-gray-100 ${isExpanded ? 'expanded' : ''}" id="row-${cat.id}">
+                        <td class="px-4 py-4">
+                            <button onclick="toggleExpand('${cat.id}')" 
+                                    class="w-6 h-6 flex items-center justify-center rounded hover:bg-gray-200 transition-colors ${hasScreens ? '' : 'invisible'}">
+                                <i class="fas fa-chevron-right text-gray-400 text-xs expand-icon ${isExpanded ? 'expanded' : ''}"></i>
+                            </button>
+                        </td>
+                        <td class="px-4 py-4">
+                            <span class="text-sm font-bold ${cat.priority <= 2 ? 'text-red-600' : 'text-gray-600'}">${cat.priority}</span>
+                        </td>
+                        <td class="px-4 py-4">
+                            <span class="text-sm font-mono text-gray-600">${cat.id}</span>
+                        </td>
+                        <td class="px-4 py-4">
+                            <div class="flex items-center gap-2">
+                                <i class="fas fa-folder text-blue-500"></i>
+                                <span class="text-sm font-medium text-gray-800">${cat.name}</span>
+                            </div>
+                        </td>
+                        <td class="px-4 py-4">
+                            <span class="text-sm text-gray-600">${cat.catalogWanxiangTag || '-'}</span>
+                        </td>
+                        <td class="px-4 py-4">
+                            <span class="text-sm text-gray-600">${cat.catalogQiankunTag || '-'}</span>
+                        </td>
+                        <td class="px-4 py-4">
+                            <span class="text-sm text-gray-600">${cat.screens.length}</span>
+                        </td>
+                        <td class="px-4 py-4">
+                            <span class="tag ${cat.screens.length > 0 ? 'tag-green' : 'tag-gray'}">
+                                ${cat.screens.length > 0 ? '已配置' : '未配置'}
+                            </span>
+                        </td>
+                        <td class="px-4 py-4">
+                            <span class="text-sm text-gray-500">${cat.updateTime}</span>
+                        </td>
+                        <td class="px-4 py-4 text-right">
+                            <div class="flex items-center justify-end gap-2">
+                                <button onclick="editCatalog('${cat.id}')" class="p-1.5 text-blue-600 hover:bg-blue-50 rounded" title="编辑">
+                                    <i class="fas fa-edit"></i>
+                                </button>
+                                <button onclick="openAddScreen('${cat.id}')" class="p-1.5 text-green-600 hover:bg-green-50 rounded" title="添加屏幕">
+                                    <i class="fas fa-plus"></i>
+                                </button>
+                                <button onclick="deleteCatalog('${cat.id}')" class="p-1.5 text-red-600 hover:bg-red-50 rounded" title="删除">
+                                    <i class="fas fa-trash-alt"></i>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+                
+                // 展开的屏幕详情行
+                if (isExpanded && hasScreens) {
+                    html += `
+                        <tr class="screen-row">
+                            <td colspan="10" class="p-0">
+                                <div class="nested-table bg-gray-50 p-4">
+                                    <div class="bg-white rounded-lg border border-gray-200 overflow-hidden">
+                                        <table class="w-full">
+                                            <thead class="bg-gray-100 border-b border-gray-200">
+                                                <tr>
+                                                    <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 w-12">顺序</th>
+                                                    <th class="px-3 py-2 text-left text-xs font-medium text-gray-500">屏幕 ID</th>
+                                                    <th class="px-3 py-2 text-left text-xs font-medium text-gray-500">屏幕名称</th>
+                                                    <th class="px-3 py-2 text-left text-xs font-medium text-gray-500">万象标签</th>
+                                                    <th class="px-3 py-2 text-left text-xs font-medium text-gray-500">乾坤圈标签</th>
+                                                    <th class="px-3 py-2 text-left text-xs font-medium text-gray-500">多出1</th>
+                                                    <th class="px-3 py-2 text-left text-xs font-medium text-gray-500 w-16">状态</th>
+                                                    <th class="px-3 py-2 text-right text-xs font-medium text-gray-500 w-16">操作</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                ${cat.screens.map((screen, idx) => `
+                                                    <tr class="border-b border-gray-100 last:border-b-0 hover:bg-blue-50">
+                                                        <td class="px-3 py-2 text-sm text-gray-700 text-center">${screen.order}</td>
+                                                        <td class="px-3 py-2 text-sm font-mono text-gray-600">${screen.screenId}</td>
+                                                        <td class="px-3 py-2 text-sm text-gray-700">${screen.screenName || '-'}</td>
+                                                        <td class="px-3 py-2 text-sm text-gray-700">${screen.wanxiangTag || '-'}</td>
+                                                        <td class="px-3 py-2 text-sm text-gray-700">${screen.qiankunTag || '-'}</td>
+                                                        <td class="px-3 py-2 text-sm text-gray-700 text-center">${screen.extra1 !== undefined ? screen.extra1 : '-'}</td>
+                                                        <td class="px-3 py-2">
+                                                            <span class="tag ${screen.status === 'active' ? 'tag-green' : 'tag-purple'}">
+                                                                ${screen.status === 'active' ? '已上线' : '草稿'}
+                                                            </span>
+                                                        </td>
+                                                        <td class="px-3 py-2 text-right">
+                                                            <button onclick="removeScreen('${cat.id}', ${idx})" class="text-red-500 hover:text-red-700 p-1" title="移除">
+                                                                <i class="fas fa-times"></i>
+                                                            </button>
+                                                        </td>
+                                                    </tr>
+                                                `).join('')}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                    `;
+                }
+            });
+            
+            tbody.innerHTML = html;
+        }
+
+        // 更新总数
+        function updateTotalCount() {
+            document.getElementById('totalCount').textContent = catalogs.length;
+        }
+
+        // 展开/收起目录
+        function toggleExpand(catalogId) {
+            if (expandedCatalogs.has(catalogId)) {
+                expandedCatalogs.delete(catalogId);
+            } else {
+                expandedCatalogs.add(catalogId);
+            }
+            renderCatalogTable();
+        }
+
+        // 展开全部
+        function expandAll() {
+            catalogs.forEach(cat => expandedCatalogs.add(cat.id));
+            renderCatalogTable();
+        }
+
+        // 收起全部
+        function collapseAll() {
+            expandedCatalogs.clear();
+            renderCatalogTable();
+        }
+
+        // 筛选目录
+        function filterCatalogs() {
+            const keyword = document.getElementById('searchInput').value.toLowerCase();
+            const rows = document.querySelectorAll('.catalog-row');
+            rows.forEach(row => {
+                const catId = row.id.replace('row-', '');
+                const cat = catalogs.find(c => c.id === catId);
+                if (cat && (cat.name.toLowerCase().includes(keyword) || cat.id.toLowerCase().includes(keyword))) {
+                    row.style.display = '';
+                } else {
+                    row.style.display = 'none';
+                }
+            });
+        }
+
+        // 排序目录
+        function sortCatalogs() {
+            const sortType = document.getElementById('sortSelect').value;
+            switch(sortType) {
+                case 'newest':
+                    catalogs.sort((a, b) => new Date(b.createTime) - new Date(a.createTime));
+                    break;
+                case 'name':
+                    catalogs.sort((a, b) => a.name.localeCompare(b.name));
+                    break;
+                case 'screens':
+                    catalogs.sort((a, b) => b.screens.length - a.screens.length);
+                    break;
+            }
+            renderCatalogTable();
+        }
+
+        // 添加目录
+        function addCatalog() {
+            editingCatalogId = null;
+            document.getElementById('catalogModalTitle').textContent = '新建目录';
+            document.getElementById('modalCatalogName').value = '';
+            document.getElementById('modalCatalogPriority').value = '';
+            document.getElementById('modalCatalogWanxiang').value = '';
+            document.getElementById('modalCatalogQiankun').value = '';
+            document.getElementById('modalCatalogId').value = '自动生成';
+            document.getElementById('catalogModal').classList.remove('hidden');
+        }
+
+        // 编辑目录
+        function editCatalog(catalogId) {
+            editingCatalogId = catalogId;
+            const catalog = catalogs.find(c => c.id === catalogId);
+            document.getElementById('catalogModalTitle').textContent = '编辑目录';
+            document.getElementById('modalCatalogName').value = catalog.name;
+            document.getElementById('modalCatalogPriority').value = catalog.priority || '';
+            document.getElementById('modalCatalogWanxiang').value = catalog.catalogWanxiangTag || '';
+            document.getElementById('modalCatalogQiankun').value = catalog.catalogQiankunTag || '';
+            document.getElementById('modalCatalogId').value = catalog.id;
+            document.getElementById('catalogModal').classList.remove('hidden');
+        }
+
+        // 关闭目录弹窗
+        function closeCatalogModal() {
+            document.getElementById('catalogModal').classList.add('hidden');
+        }
+
+        // 保存目录
+        function saveCatalogFromModal() {
+            const name = document.getElementById('modalCatalogName').value.trim();
+            if (!name) {
+                alert('请输入目录名称');
+                return;
+            }
+            
+            const priority = parseInt(document.getElementById('modalCatalogPriority').value) || 99;
+            const wanxiangTag = document.getElementById('modalCatalogWanxiang').value.trim();
+            const qiankunTag = document.getElementById('modalCatalogQiankun').value.trim();
+            
+            if (editingCatalogId) {
+                // 编辑
+                const catalog = catalogs.find(c => c.id === editingCatalogId);
+                catalog.name = name;
+                catalog.priority = priority;
+                catalog.catalogWanxiangTag = wanxiangTag;
+                catalog.catalogQiankunTag = qiankunTag;
+                catalog.updateTime = new Date().toLocaleString('zh-CN');
+            } else {
+                // 新建
+                const newId = 'CAT' + String(catalogs.length + 1).padStart(3, '0');
+                catalogs.unshift({
+                    id: newId,
+                    name: name,
+                    priority: priority,
+                    catalogWanxiangTag: wanxiangTag,
+                    catalogQiankunTag: qiankunTag,
+                    createTime: new Date().toLocaleString('zh-CN'),
+                    updateTime: new Date().toLocaleString('zh-CN'),
+                    screens: []
+                });
+            }
+            
+            renderCatalogTable();
+            updateTotalCount();
+            closeCatalogModal();
+        }
+
+        // 删除目录
+        function deleteCatalog(catalogId) {
+            if (!confirm('确定要删除这个目录吗？关联的屏幕将被解除绑定。')) return;
+            catalogs = catalogs.filter(c => c.id !== catalogId);
+            expandedCatalogs.delete(catalogId);
+            renderCatalogTable();
+            updateTotalCount();
+        }
+
+        // 打开添加屏幕弹窗
+        function openAddScreen(catalogId) {
+            currentCatalogId = catalogId;
+            selectedScreens.clear();
+            document.getElementById('addScreenModalStep1').classList.remove('hidden');
+            document.getElementById('addScreenModalStep2').classList.add('hidden');
+            document.getElementById('selectAll').checked = false;
+            updateSelectedCount();
+            renderAvailableScreens();
+        }
+
+        // 关闭添加屏幕弹窗
+        function closeAddScreenModal() {
+            document.getElementById('addScreenModalStep1').classList.add('hidden');
+            document.getElementById('addScreenModalStep2').classList.add('hidden');
+        }
+
+        // 渲染可选屏幕列表
+        function renderAvailableScreens() {
+            const catalog = catalogs.find(c => c.id === currentCatalogId);
+            const existingIds = new Set(catalog.screens.map(s => s.screenId));
+            const available = allScreens.filter(s => !existingIds.has(s.screenId));
+            
+            const tbody = document.getElementById('availableScreens');
+            if (available.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="3" class="px-4 py-8 text-center text-gray-500">暂无可添加的屏幕</td></tr>';
+                return;
+            }
+            
+            tbody.innerHTML = available.map(screen => `
+                <tr class="border-b border-gray-100 last:border-b-0 hover:bg-gray-50">
+                    <td class="px-4 py-3">
+                        <input type="checkbox" value="${screen.screenId}" onchange="toggleScreen('${screen.screenId}')">
+                    </td>
+                    <td class="px-4 py-3 text-sm text-gray-700">${screen.screenId}</td>
+                    <td class="px-4 py-3 text-sm text-gray-700">${screen.name}</td>
+                </tr>
+            `).join('');
+        }
+
+        // 筛选屏幕
+        function filterScreens() {
+            const keyword = document.getElementById('screenSearch').value.toLowerCase();
+            const catalog = catalogs.find(c => c.id === currentCatalogId);
+            const existingIds = new Set(catalog.screens.map(s => s.screenId));
+            const available = allScreens.filter(s => 
+                !existingIds.has(s.screenId) && 
+                (s.screenId.toLowerCase().includes(keyword) || s.name.toLowerCase().includes(keyword))
+            );
+            
+            const tbody = document.getElementById('availableScreens');
+            if (available.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="3" class="px-4 py-8 text-center text-gray-500">未找到匹配的屏幕</td></tr>';
+                return;
+            }
+            
+            tbody.innerHTML = available.map(screen => `
+                <tr class="border-b border-gray-100 last:border-b-0 hover:bg-gray-50">
+                    <td class="px-4 py-3">
+                        <input type="checkbox" value="${screen.screenId}" onchange="toggleScreen('${screen.screenId}')"
+                               ${selectedScreens.has(screen.screenId) ? 'checked' : ''}>
+                    </td>
+                    <td class="px-4 py-3 text-sm text-gray-700">${screen.screenId}</td>
+                    <td class="px-4 py-3 text-sm text-gray-700">${screen.name}</td>
+                </tr>
+            `).join('');
+        }
+
+        // 切换屏幕选择
+        function toggleScreen(screenId) {
+            if (selectedScreens.has(screenId)) {
+                selectedScreens.delete(screenId);
+            } else {
+                selectedScreens.add(screenId);
+            }
+            updateSelectedCount();
+        }
+
+        // 更新已选择数量
+        function updateSelectedCount() {
+            document.getElementById('selectedCount').textContent = selectedScreens.size;
+        }
+
+        // 全选/取消全选
+        function toggleSelectAll() {
+            const checked = document.getElementById('selectAll').checked;
+            const catalog = catalogs.find(c => c.id === currentCatalogId);
+            const existingIds = new Set(catalog.screens.map(s => s.screenId));
+            const keyword = document.getElementById('screenSearch').value.toLowerCase();
+            const available = allScreens.filter(s => 
+                !existingIds.has(s.screenId) && 
+                (s.screenId.toLowerCase().includes(keyword) || s.name.toLowerCase().includes(keyword))
+            );
+            
+            if (checked) {
+                available.forEach(s => selectedScreens.add(s.screenId));
+            } else {
+                selectedScreens.clear();
+            }
+            
+            renderAvailableScreens();
+            updateSelectedCount();
+        }
+
+        // 进入步骤2
+        function goToStep2() {
+            if (selectedScreens.size === 0) {
+                alert('请至少选择一个屏幕');
+                return;
+            }
+            
+            document.getElementById('addScreenModalStep1').classList.add('hidden');
+            document.getElementById('addScreenModalStep2').classList.remove('hidden');
+            
+            renderScreenFields();
+        }
+
+        // 返回步骤1
+        function backToStep1() {
+            document.getElementById('addScreenModalStep2').classList.add('hidden');
+            document.getElementById('addScreenModalStep1').classList.remove('hidden');
+        }
+
+        // 渲染字段输入表格
+        function renderScreenFields() {
+            const tbody = document.getElementById('screenFieldsBody');
+            let orderStart = 1;
+            
+            // 获取当前目录已有屏幕数量，作为新屏幕顺序起始值
+            const catalog = catalogs.find(c => c.id === currentCatalogId);
+            if (catalog) {
+                orderStart = catalog.screens.length + 1;
+            }
+            
+            let index = 0;
+            tbody.innerHTML = Array.from(selectedScreens).map(screenId => {
+                const screen = allScreens.find(s => s.screenId === screenId);
+                const order = orderStart + index++;
+                return `
+                    <tr class="border-b border-gray-100 last:border-b-0" data-screen-id="${screenId}">
+                        <td class="px-3 py-3 text-sm font-mono text-gray-600">${screen.screenId}</td>
+                        <td class="px-3 py-3 text-sm text-gray-700">${screen.name}</td>
+                        <td class="px-3 py-3">
+                            <input type="number" id="order-${screenId}" value="${order}" 
+                                   class="w-16 text-sm border border-gray-300 rounded px-2 py-1 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </td>
+                        <td class="px-3 py-3">
+                            <input type="text" id="wanxiang-${screenId}" placeholder="请输入" 
+                                   class="w-full text-sm border border-gray-300 rounded px-2 py-1 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </td>
+                        <td class="px-3 py-3">
+                            <input type="text" id="qiankun-${screenId}" placeholder="请输入" 
+                                   class="w-full text-sm border border-gray-300 rounded px-2 py-1 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </td>
+                        <td class="px-3 py-3">
+                            <input type="number" id="extra1-${screenId}" value="0" 
+                                   class="w-20 text-sm border border-gray-300 rounded px-2 py-1 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // 确认添加屏幕
+        function confirmAddScreens() {
+            const catalog = catalogs.find(c => c.id === currentCatalogId);
+            
+            selectedScreens.forEach(screenId => {
+                const screen = allScreens.find(s => s.screenId === screenId);
+                const order = document.getElementById(`order-${screenId}`).value;
+                const wanxiangTag = document.getElementById(`wanxiang-${screenId}`).value;
+                const qiankunTag = document.getElementById(`qiankun-${screenId}`).value;
+                const extra1 = document.getElementById(`extra1-${screenId}`).value;
+                
+                catalog.screens.push({
+                    screenId: screen.screenId,
+                    screenName: screen.name,
+                    wanxiangTag: wanxiangTag,
+                    qiankunTag: qiankunTag,
+                    extra1: parseInt(extra1) || 0,
+                    order: parseInt(order) || 1,
+                    status: 'draft'
+                });
+            });
+            
+            catalog.updateTime = new Date().toLocaleString('zh-CN');
+            expandedCatalogs.add(currentCatalogId);
+            renderCatalogTable();
+            closeAddScreenModal();
+        }
+
+        // 更新屏幕字段
+        function updateScreenField(catalogId, index, field, value) {
+            const catalog = catalogs.find(c => c.id === catalogId);
+            catalog.screens[index][field] = value;
+            catalog.updateTime = new Date().toLocaleString('zh-CN');
+        }
+
+        // 移除屏幕
+        function removeScreen(catalogId, index) {
+            if (!confirm('确定要移除这个屏幕吗？')) return;
+            const catalog = catalogs.find(c => c.id === catalogId);
+            catalog.screens.splice(index, 1);
+            catalog.updateTime = new Date().toLocaleString('zh-CN');
+            renderCatalogTable();
+        }
+
+        // 初始化页面
+        init();
+    </script>
+</body>
+</html>
